@@ -27,10 +27,11 @@ jobs:
           repository: SysAdminDoc/HushGram
           ref: 30d2d105f0f70245ffe10d9a8cf904b0c900ddb6
       - name: Download the Arabic translation overlay (no nested checkout)
+        shell: pwsh
         run: |
-          base='https://raw.githubusercontent.com/hisham099/HushGram/arabic-v0.0.22-exact'
-          curl --fail --location "$base/extensions/shared/library/src/main/l10n/ar.tsv" -o extensions/shared/library/src/main/l10n/ar.tsv
-          curl --fail --location "$base/scripts/prune-ar-v0022.py" -o scripts/prune-ar-v0022.py
+          $base = 'https://raw.githubusercontent.com/hisham099/HushGram/arabic-v0.0.22-exact'
+          Invoke-WebRequest "$base/extensions/shared/library/src/main/l10n/ar.tsv" -OutFile 'extensions/shared/library/src/main/l10n/ar.tsv'
+          Invoke-WebRequest "$base/scripts/prune-ar-v0022.py" -OutFile 'scripts/prune-ar-v0022.py'
           git add --force -- extensions/shared/library/src/main/l10n/ar.tsv scripts/prune-ar-v0022.py
       - name: Set up Java
         uses: actions/setup-java@v4
