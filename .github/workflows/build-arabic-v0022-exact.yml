@@ -94,11 +94,12 @@ jobs:
               "Patcher-Version": "2.4.0",
               "Source": "https://github.com/SysAdminDoc/HushGram",
           }
+          lines = manifest.replace("\r", "").split("\n")
           for key, expected in required.items():
-              if not re.search(rf"(?m)^{re.escape(key)}: {re.escape(expected)}\\s*$", manifest):
+              if f"{key}: {expected}" not in lines:
                   raise SystemExit(f"MPP metadata mismatch: {key}, expected {expected}")
           digest = hashlib.sha256(bundle.read_bytes()).hexdigest()
-          (bundle.parent / "SHA256SUMS.txt").write_text(f"{digest}  {bundle.name}\\n", encoding="utf-8")
+          (bundle.parent / "SHA256SUMS.txt").write_text(digest + "  " + bundle.name + chr(10), encoding="utf-8")
           print(f"{bundle.name} ({bundle.stat().st_size} bytes)")
           print(f"SHA256 {digest}")
           PY
