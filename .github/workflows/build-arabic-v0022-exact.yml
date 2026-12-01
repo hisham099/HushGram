@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
       GITHUB_ACTOR: ${{ github.actor }}
@@ -27,11 +27,10 @@ jobs:
           repository: SysAdminDoc/HushGram
           ref: 30d2d105f0f70245ffe10d9a8cf904b0c900ddb6
       - name: Download the Arabic translation overlay (no nested checkout)
-        shell: pwsh
         run: |
-          $base = 'https://raw.githubusercontent.com/hisham099/HushGram/arabic-v0.0.22-exact'
-          Invoke-WebRequest "$base/extensions/shared/library/src/main/l10n/ar.tsv" -OutFile 'extensions/shared/library/src/main/l10n/ar.tsv'
-          Invoke-WebRequest "$base/scripts/prune-ar-v0022.py" -OutFile 'scripts/prune-ar-v0022.py'
+          base='https://raw.githubusercontent.com/hisham099/HushGram/arabic-v0.0.22-exact'
+          curl --fail --location "$base/extensions/shared/library/src/main/l10n/ar.tsv" -o extensions/shared/library/src/main/l10n/ar.tsv
+          curl --fail --location "$base/scripts/prune-ar-v0022.py" -o scripts/prune-ar-v0022.py
           git add --force -- extensions/shared/library/src/main/l10n/ar.tsv scripts/prune-ar-v0022.py
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -51,62 +50,58 @@ jobs:
       - name: Validate Arabic localization and placeholders
         run: python scripts/test-l10n.py
       - name: Generate the exact release patch catalog
-        run: .\\gradlew.bat --no-daemon :patches:generatePatchesList
+        run: ./gradlew --no-daemon :patches:generatePatchesList
       - name: Verify the Instagram target before building
-        shell: pwsh
         run: |
-          $catalog = Get-Content 'patches-list.json' -Raw | ConvertFrom-Json
-          if ($catalog.version -ne 'v0.0.22') { throw "Wrong catalog version: $($catalog.version)" }
-          if ($catalog.appNames.'com.instagram.android' -ne 'Instagram') { throw 'Instagram package is missing.' }
-          $targets = @(
-            foreach ($patch in $catalog.patches) {
-              foreach ($compat in $patch.compatibility) {
-                if ($compat.packageName -eq 'com.instagram.android') {
-                  foreach ($target in $compat.targets) { $target.version }
-                }
-              }
-            }
-          ) | Sort-Object -Unique
-          if ($targets.Count -ne 1 -or $targets[0] -ne '456.0.0.53.78') { throw "Unexpected Instagram targets: $($targets -join ', ')" }
-          $versionCodes = @(
-            foreach ($patch in $catalog.patches) {
-              foreach ($compat in $patch.compatibility) {
-                if ($compat.packageName -eq 'com.instagram.android') {
-                  foreach ($target in $compat.targets) { $target.versionCodes.ARM64_V8A }
-                }
-              }
-            }
-          ) | Sort-Object -Unique
-          if ($versionCodes.Count -ne 1 -or $versionCodes[0] -ne 386214574) { throw "Unexpected ARM64 version codes: $($versionCodes -join ', ')" }
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          catalog = json.loads(Path("patches-list.json").read_text(encoding="utf-8"))
+          assert catalog.get("version") == "v0.0.22", catalog.get("version")
+          assert catalog.get("appNames", {}).get("com.instagram.android") == "Instagram"
+          versions, codes = set(), set()
+          for patch in catalog.get("patches", []):
+              for compat in patch.get("compatibility", []):
+                  if compat.get("packageName") == "com.instagram.android":
+                      for target in compat.get("targets", []):
+                          versions.add(target.get("version"))
+                          codes.add(target.get("versionCodes", {}).get("ARM64_V8A"))
+          assert versions == {"456.0.0.53.78"}, versions
+          assert codes == {386214574}, codes
+          print("Verified Instagram 456.0.0.53.78 (386214574)")
+          PY
       - name: Stage all generated build inputs
-        shell: pwsh
         run: |
           git add --all
           git add --force -- extensions/shared/library/src/main/l10n/ar.tsv scripts/prune-ar-v0022.py
       - name: Build the Morphe MPP bundle
-        run: .\\gradlew.bat --no-daemon :patches:buildAndroid
+        run: ./gradlew --no-daemon :patches:buildAndroid
       - name: Run patch tests
-        run: .\\gradlew.bat --no-daemon :patches:test
+        run: ./gradlew --no-daemon :patches:test
       - name: Verify MPP metadata and calculate SHA-256
-        shell: pwsh
         run: |
-          $bundles = @(Get-ChildItem -Path 'patches/build/release/*.mpp' -File)
-          if ($bundles.Count -ne 1) { throw "Expected one MPP, found $($bundles.Count)." }
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $zip = [System.IO.Compression.ZipFile]::OpenRead($bundles[0].FullName)
-          try {
-            $entry = $zip.GetEntry('META-INF/MANIFEST.MF')
-            if ($null -eq $entry) { throw 'MPP manifest is missing.' }
-            $reader = [System.IO.StreamReader]::new($entry.Open())
-            $manifest = $reader.ReadToEnd(); $reader.Dispose()
-            if ($manifest -notmatch '(?m)^Version: 0\.0\.22\s*$') { throw 'Wrong HushGram release version.' }
-            if ($manifest -notmatch '(?m)^Patcher-Version: 2\.4\.0\s*$') { throw 'Wrong Morphe patcher version.' }
-            if ($manifest -notmatch '(?m)^Source: https://github\.com/SysAdminDoc/HushGram\s*$') { throw 'Wrong source repository.' }
-          } finally { $zip.Dispose() }
-          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $bundles[0].FullName).Hash.ToLowerInvariant()
-          "$hash  $($bundles[0].Name)" | Set-Content "patches/build/release/SHA256SUMS.txt" -Encoding utf8NoBOM
-          Get-Item $bundles[0].FullName | Select-Object Name, Length
-          Get-Content 'patches/build/release/SHA256SUMS.txt'
+          python - <<'PY'
+          import hashlib, re, zipfile
+          from pathlib import Path
+          bundles = list(Path("patches/build/release").glob("*.mpp"))
+          if len(bundles) != 1:
+              raise SystemExit(f"Expected exactly one MPP, found {len(bundles)}")
+          bundle = bundles[0]
+          with zipfile.ZipFile(bundle) as archive:
+              manifest = archive.read("META-INF/MANIFEST.MF").decode("utf-8", errors="replace")
+          required = {
+              "Version": "0.0.22",
+              "Patcher-Version": "2.4.0",
+              "Source": "https://github.com/SysAdminDoc/HushGram",
+          }
+          for key, expected in required.items():
+              if not re.search(rf"(?m)^{re.escape(key)}: {re.escape(expected)}\\s*$", manifest):
+                  raise SystemExit(f"MPP metadata mismatch: {key}, expected {expected}")
+          digest = hashlib.sha256(bundle.read_bytes()).hexdigest()
+          (bundle.parent / "SHA256SUMS.txt").write_text(f"{digest}  {bundle.name}\\n", encoding="utf-8")
+          print(f"{bundle.name} ({bundle.stat().st_size} bytes)")
+          print(f"SHA256 {digest}")
+          PY
       - name: Upload the verified Arabic MPP
         uses: actions/upload-artifact@v4
         with:
