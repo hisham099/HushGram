@@ -1,0 +1,1 @@
+Trigger the exact v0.0.22 Arabic MPP build from the default branch workflow.
