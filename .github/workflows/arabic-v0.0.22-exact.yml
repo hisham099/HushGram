@@ -9,6 +9,10 @@ permissions:
   contents: read
   packages: read
 
+concurrency:
+  group: hushgram-v0022-arabic-exact
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: windows-latest
@@ -21,21 +25,17 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: 30d2d105f0f70245ffe10d9a8cf904b0c900ddb6
-      - name: Check out Arabic work
-        uses: actions/checkout@v4
-        with:
-          ref: arabic-v0.0.22-exact
-          path: arabic-work
-      - name: Overlay Arabic files
+      - name: Download Arabic translation inputs without nesting a Git repository
         shell: pwsh
         run: |
-          Copy-Item 'arabic-work/extensions/shared/library/src/main/l10n/ar.tsv' 'extensions/shared/library/src/main/l10n/ar.tsv' -Force
-          Copy-Item 'arabic-work/scripts/prune-ar-v0022.py' 'scripts/prune-ar-v0022.py' -Force
+          $base = 'https://raw.githubusercontent.com/hisham099/HushGram/arabic-v0.0.22-exact'
+          Invoke-WebRequest "$base/extensions/shared/library/src/main/l10n/ar.tsv" -OutFile 'extensions/shared/library/src/main/l10n/ar.tsv'
+          Invoke-WebRequest "$base/scripts/prune-ar-v0022.py" -OutFile 'scripts/prune-ar-v0022.py'
           git add --force -- extensions/shared/library/src/main/l10n/ar.tsv scripts/prune-ar-v0022.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '17'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
@@ -69,16 +69,20 @@ jobs:
             if ($null -eq $entry) { throw 'MPP manifest is missing.' }
             $reader = [System.IO.StreamReader]::new($entry.Open())
             $manifest = $reader.ReadToEnd(); $reader.Dispose()
-            if ($manifest -notmatch '(?m)^Version: 0\.0\.22\s*$') { throw 'Wrong release version.' }
-            if ($manifest -notmatch '(?m)^Source: https://github\.com/SysAdminDoc/HushGram\s*$') { throw 'Wrong source.' }
+            if ($manifest -notmatch '(?m)^Version: 0\\.0\\.22\\s*$') { throw 'Wrong release version.' }
+            if ($manifest -notmatch '(?m)^Patcher-Version: 2\\.4\\.0\\s*$') { throw 'Wrong Morphe patcher version.' }
+            if ($manifest -notmatch '(?m)^Source: https://github\\.com/SysAdminDoc/HushGram\\s*$') { throw 'Wrong source.' }
           } finally { $zip.Dispose() }
           $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $bundles[0].FullName).Hash.ToLowerInvariant()
           "$hash  $($bundles[0].Name)" | Set-Content "patches/build/release/SHA256SUMS.txt" -Encoding utf8NoBOM
           Get-Item $bundles[0].FullName | Select-Object Name, Length
+          Get-Content 'patches/build/release/SHA256SUMS.txt'
       - name: Upload verified MPP
         uses: actions/upload-artifact@v4
         with:
           name: HushGram-v0.0.22-Arabic-exact-${{ github.sha }}
-          path: patches/build/release/*.mpp
+          path: |
+            patches/build/release/*.mpp
+            patches/build/release/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
