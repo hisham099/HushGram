@@ -1,0 +1,1 @@
+Rebuild the exact v0.0.22 Arabic MPP after removing the nested repository from the workflow.
