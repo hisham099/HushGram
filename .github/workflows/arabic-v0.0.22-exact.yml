@@ -10,7 +10,7 @@ permissions:
   packages: read
 
 concurrency:
-  group: hushgram-v0022-arabic-exact
+  group: hushgram-v0022-arabic-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -58,9 +58,25 @@ jobs:
           $catalog = Get-Content 'patches-list.json' -Raw | ConvertFrom-Json
           if ($catalog.version -ne 'v0.0.22') { throw "Wrong catalog version: $($catalog.version)" }
           if ($catalog.appNames.'com.instagram.android' -ne 'Instagram') { throw 'Instagram package is missing.' }
-          $targets = @($catalog.patches | ForEach-Object { $_.compatibility | Where-Object { $_.packageName -eq 'com.instagram.android' } | ForEach-Object { $_.targets } | ForEach-Object { $_ } | ForEach-Object { $_.version } | Select-Object -Unique)
+          $targets = @(
+            foreach ($patch in $catalog.patches) {
+              foreach ($compat in $patch.compatibility) {
+                if ($compat.packageName -eq 'com.instagram.android') {
+                  foreach ($target in $compat.targets) { $target.version }
+                }
+              }
+            }
+          ) | Sort-Object -Unique
           if ($targets.Count -ne 1 -or $targets[0] -ne '456.0.0.53.78') { throw "Unexpected Instagram targets: $($targets -join ', ')" }
-          $versionCodes = @($catalog.patches | ForEach-Object { $_.compatibility | Where-Object { $_.packageName -eq 'com.instagram.android' } | ForEach-Object { $_.targets } | ForEach-Object { $_.versionCodes.ARM64_V8A } | Select-Object -Unique)
+          $versionCodes = @(
+            foreach ($patch in $catalog.patches) {
+              foreach ($compat in $patch.compatibility) {
+                if ($compat.packageName -eq 'com.instagram.android') {
+                  foreach ($target in $compat.targets) { $target.versionCodes.ARM64_V8A }
+                }
+              }
+            }
+          ) | Sort-Object -Unique
           if ($versionCodes.Count -ne 1 -or $versionCodes[0] -ne 386214574) { throw "Unexpected ARM64 version codes: $($versionCodes -join ', ')" }
       - name: Stage all generated build inputs
         shell: pwsh
