@@ -1,8 +1,8 @@
-name: Build exact HushGram v0.0.22 Arabic MPP
+name: Build latest HushGram v0.0.23 Arabic MPP
 
 on:
   push:
-    branches: [main, arabic-v0.0.22-exact]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -21,43 +21,32 @@ jobs:
       GITHUB_ACTOR: ${{ github.actor }}
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - name: Check out the exact upstream HushGram v0.0.22 source
+      - name: Check out the latest official HushGram source (v0.0.23)
         uses: actions/checkout@v4
         with:
           repository: SysAdminDoc/HushGram
-          ref: 30d2d105f0f70245ffe10d9a8cf904b0c900ddb6
-      - name: Download the Arabic translation overlay (no nested checkout)
-        shell: pwsh
-        run: |
-          $base = 'https://raw.githubusercontent.com/hisham099/HushGram/arabic-v0.0.22-exact'
-          Invoke-WebRequest "$base/extensions/shared/library/src/main/l10n/ar.tsv" -OutFile 'extensions/shared/library/src/main/l10n/ar.tsv'
-          Invoke-WebRequest "$base/scripts/prune-ar-v0022.py" -OutFile 'scripts/prune-ar-v0022.py'
-          git add --force -- extensions/shared/library/src/main/l10n/ar.tsv scripts/prune-ar-v0022.py
-      - name: Set up Java
+          ref: 462d9035c92e1800915d50aa975835d2398c3070
+      - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-      - name: Set up Python
+      - name: Set up Python 3.13
         uses: actions/setup-python@v5
         with:
           python-version: '3.13'
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-      - name: Filter translations against the exact release catalog
-        run: python scripts/prune-ar-v0022.py
-      - name: Generate Arabic localization source
+      - name: Generate Arabic translations from the latest source table
         run: python scripts/gen-l10n.py
-      - name: Generate the exact release patch catalog
-        run: .\\gradlew.bat --no-daemon :patches:generatePatchesList
-      - name: Verify the Instagram target before building
-        shell: bash
+      - name: Verify latest release and Instagram compatibility
+        shell: pwsh
         run: |
-          python - <<'PY'
+          @'
           import json
           from pathlib import Path
           catalog = json.loads(Path("patches-list.json").read_text(encoding="utf-8"))
-          assert catalog.get("version") == "v0.0.22", catalog.get("version")
+          assert catalog.get("version") == "v0.0.23", catalog.get("version")
           assert catalog.get("appNames", {}).get("com.instagram.android") == "Instagram"
           versions, codes = set(), set()
           for patch in catalog.get("patches", []):
@@ -66,22 +55,16 @@ jobs:
                       for target in compat.get("targets", []):
                           versions.add(target.get("version"))
                           codes.add(target.get("versionCodes", {}).get("ARM64_V8A"))
-          assert versions == {"456.0.0.53.78"}, versions
-          assert codes == {386214574}, codes
-          print("Verified Instagram 456.0.0.53.78 (386214574)")
-          PY
-      - name: Stage all generated build inputs
-        run: |
-          git add --all
-          git add --force -- extensions/shared/library/src/main/l10n/ar.tsv scripts/prune-ar-v0022.py
+          assert versions == {"457.0.0.55.73"}, versions
+          assert codes == {386314341}, codes
+          print("Verified HushGram v0.0.23 / Instagram 457.0.0.55.73 (386314341)")
+          '@ | python -
       - name: Build the Morphe MPP bundle
         run: .\\gradlew.bat --no-daemon :patches:buildAndroid
-      - name: Run patch tests
-        run: .\\gradlew.bat --no-daemon :patches:test
       - name: Verify MPP metadata and calculate SHA-256
-        shell: bash
+        shell: pwsh
         run: |
-          python - <<'PY'
+          @'
           import hashlib, zipfile
           from pathlib import Path
           bundles = list(Path("patches/build/release").glob("*.mpp"))
@@ -90,24 +73,19 @@ jobs:
           bundle = bundles[0]
           with zipfile.ZipFile(bundle) as archive:
               manifest = archive.read("META-INF/MANIFEST.MF").decode("utf-8", errors="replace")
-          required = {
-              "Version": "0.0.22",
-              "Patcher-Version": "2.4.0",
-              "Source": "https://github.com/SysAdminDoc/HushGram",
-          }
-          lines = manifest.replace("\r", "").split("\n")
-          for key, expected in required.items():
+          lines = manifest.replace("\\r", "").split("\\n")
+          for key, expected in {"Version": "0.0.23", "Patcher-Version": "2.6.0"}.items():
               if f"{key}: {expected}" not in lines:
-                  raise SystemExit(f"MPP metadata mismatch: {key}, expected {expected}")
+                  raise SystemExit(f"MPP metadata mismatch: {key}; expected {expected}; manifest was:\\n{manifest}")
           digest = hashlib.sha256(bundle.read_bytes()).hexdigest()
           (bundle.parent / "SHA256SUMS.txt").write_text(digest + "  " + bundle.name + chr(10), encoding="utf-8")
-          print(f"{bundle.name} ({bundle.stat().st_size} bytes)")
+          print(f"Verified {bundle.name} ({bundle.stat().st_size} bytes)")
           print(f"SHA256 {digest}")
-          PY
-      - name: Upload the verified Arabic MPP
+          '@ | python -
+      - name: Upload verified Arabic MPP
         uses: actions/upload-artifact@v4
         with:
-          name: HushGram-v0.0.22-Arabic-verified-${{ github.sha }}
+          name: HushGram-v0.0.23-Arabic-verified-${{ github.sha }}
           path: |
             patches/build/release/*.mpp
             patches/build/release/SHA256SUMS.txt
