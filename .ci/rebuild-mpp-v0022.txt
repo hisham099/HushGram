@@ -1,0 +1,1 @@
+Rebuild trigger after removing the nested repository and correcting Java and MPP metadata checks.
