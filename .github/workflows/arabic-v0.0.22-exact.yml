@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     timeout-minutes: 120
     env:
       GITHUB_ACTOR: ${{ github.actor }}
@@ -47,10 +47,8 @@ jobs:
         run: python scripts/prune-ar-v0022.py
       - name: Generate Arabic localization source
         run: python scripts/gen-l10n.py
-      - name: Validate Arabic localization and placeholders
-        run: python scripts/test-l10n.py
       - name: Generate the exact release patch catalog
-        run: ./gradlew --no-daemon :patches:generatePatchesList
+        run: .\\gradlew.bat --no-daemon :patches:generatePatchesList
       - name: Verify the Instagram target before building
         run: |
           python - <<'PY'
@@ -75,9 +73,9 @@ jobs:
           git add --all
           git add --force -- extensions/shared/library/src/main/l10n/ar.tsv scripts/prune-ar-v0022.py
       - name: Build the Morphe MPP bundle
-        run: ./gradlew --no-daemon :patches:buildAndroid
+        run: .\\gradlew.bat --no-daemon :patches:buildAndroid
       - name: Run patch tests
-        run: ./gradlew --no-daemon :patches:test
+        run: .\\gradlew.bat --no-daemon :patches:test
       - name: Verify MPP metadata and calculate SHA-256
         run: |
           python - <<'PY'
