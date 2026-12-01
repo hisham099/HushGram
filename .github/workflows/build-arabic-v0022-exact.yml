@@ -73,7 +73,7 @@ jobs:
           bundle = bundles[0]
           with zipfile.ZipFile(bundle) as archive:
               manifest = archive.read("META-INF/MANIFEST.MF").decode("utf-8", errors="replace")
-          lines = manifest.replace("\\r", "").split("\\n")
+          lines = manifest.splitlines()
           for key, expected in {"Version": "0.0.23", "Patcher-Version": "2.6.0"}.items():
               if f"{key}: {expected}" not in lines:
                   raise SystemExit(f"MPP metadata mismatch: {key}; expected {expected}; manifest was:\\n{manifest}")
