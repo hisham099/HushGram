@@ -1,115 +1,18 @@
-name: Build exact HushGram v0.0.22 Arabic MPP
+name: Retire obsolete HushGram v0.0.22 build
 
 on:
   push:
     branches: [arabic-v0.0.22-exact]
-  workflow_dispatch:
 
 permissions:
   contents: read
-  packages: read
 
 concurrency:
   group: hushgram-v0022-arabic-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
-    runs-on: windows-latest
-    timeout-minutes: 120
-    env:
-      GITHUB_ACTOR: ${{ github.actor }}
-      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  retired:
+    runs-on: ubuntu-latest
     steps:
-      - name: Check out the exact upstream HushGram v0.0.22 source
-        uses: actions/checkout@v4
-        with:
-          repository: SysAdminDoc/HushGram
-          ref: 30d2d105f0f70245ffe10d9a8cf904b0c900ddb6
-      - name: Download the Arabic translation overlay (no nested checkout)
-        shell: pwsh
-        run: |
-          $base = 'https://raw.githubusercontent.com/hisham099/HushGram/arabic-v0.0.22-exact'
-          Invoke-WebRequest "$base/extensions/shared/library/src/main/l10n/ar.tsv" -OutFile 'extensions/shared/library/src/main/l10n/ar.tsv'
-          Invoke-WebRequest "$base/scripts/prune-ar-v0022.py" -OutFile 'scripts/prune-ar-v0022.py'
-          git add --force -- extensions/shared/library/src/main/l10n/ar.tsv scripts/prune-ar-v0022.py
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-      - name: Filter translations against the exact release catalog
-        run: python scripts/prune-ar-v0022.py
-      - name: Generate Arabic localization source
-        run: python scripts/gen-l10n.py
-      - name: Generate the exact release patch catalog
-        run: .\\gradlew.bat --no-daemon :patches:generatePatchesList
-      - name: Verify the Instagram target before building
-        shell: bash
-        run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          catalog = json.loads(Path("patches-list.json").read_text(encoding="utf-8"))
-          assert catalog.get("version") == "v0.0.22", catalog.get("version")
-          assert catalog.get("appNames", {}).get("com.instagram.android") == "Instagram"
-          versions, codes = set(), set()
-          for patch in catalog.get("patches", []):
-              for compat in patch.get("compatibility", []):
-                  if compat.get("packageName") == "com.instagram.android":
-                      for target in compat.get("targets", []):
-                          versions.add(target.get("version"))
-                          codes.add(target.get("versionCodes", {}).get("ARM64_V8A"))
-          assert versions == {"456.0.0.53.78"}, versions
-          assert codes == {386214574}, codes
-          print("Verified Instagram 456.0.0.53.78 (386214574)")
-          PY
-      - name: Stage all generated build inputs
-        run: |
-          git add --all
-          git add --force -- extensions/shared/library/src/main/l10n/ar.tsv scripts/prune-ar-v0022.py
-      - name: Build the Morphe MPP bundle
-        run: .\\gradlew.bat --no-daemon :patches:buildAndroid
-      - name: Run patch tests
-        run: .\\gradlew.bat --no-daemon :patches:test
-      - name: Verify MPP metadata and calculate SHA-256
-        shell: bash
-        run: |
-          python - <<'PY'
-          import hashlib, zipfile
-          from pathlib import Path
-          bundles = list(Path("patches/build/release").glob("*.mpp"))
-          if len(bundles) != 1:
-              raise SystemExit(f"Expected exactly one MPP, found {len(bundles)}")
-          bundle = bundles[0]
-          with zipfile.ZipFile(bundle) as archive:
-              manifest = archive.read("META-INF/MANIFEST.MF").decode("utf-8", errors="replace")
-          required = {
-              "Version": "0.0.22",
-              "Patcher-Version": "2.4.0",
-              "Source": "https://github.com/SysAdminDoc/HushGram",
-          }
-          lines = manifest.replace("\r", "").split("\n")
-          for key, expected in required.items():
-              if f"{key}: {expected}" not in lines:
-                  raise SystemExit(f"MPP metadata mismatch: {key}, expected {expected}")
-          digest = hashlib.sha256(bundle.read_bytes()).hexdigest()
-          (bundle.parent / "SHA256SUMS.txt").write_text(digest + "  " + bundle.name + chr(10), encoding="utf-8")
-          print(f"{bundle.name} ({bundle.stat().st_size} bytes)")
-          print(f"SHA256 {digest}")
-          PY
-      - name: Upload the verified Arabic MPP
-        uses: actions/upload-artifact@v4
-        with:
-          name: HushGram-v0.0.22-Arabic-verified-${{ github.sha }}
-          path: |
-            patches/build/release/*.mpp
-            patches/build/release/SHA256SUMS.txt
-          if-no-files-found: error
-          retention-days: 14
+      - run: echo "The obsolete v0.0.22 build has been retired. The current build runs from the latest upstream source on main."
