@@ -81,7 +81,7 @@ jobs:
       - name: Verify MPP metadata and calculate SHA-256
         run: |
           python - <<'PY'
-          import hashlib, re, zipfile
+          import hashlib, zipfile
           from pathlib import Path
           bundles = list(Path("patches/build/release").glob("*.mpp"))
           if len(bundles) != 1:
