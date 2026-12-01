@@ -51,6 +51,7 @@ jobs:
       - name: Generate the exact release patch catalog
         run: .\\gradlew.bat --no-daemon :patches:generatePatchesList
       - name: Verify the Instagram target before building
+        shell: bash
         run: |
           python - <<'PY'
           import json
@@ -78,6 +79,7 @@ jobs:
       - name: Run patch tests
         run: .\\gradlew.bat --no-daemon :patches:test
       - name: Verify MPP metadata and calculate SHA-256
+        shell: bash
         run: |
           python - <<'PY'
           import hashlib, zipfile
