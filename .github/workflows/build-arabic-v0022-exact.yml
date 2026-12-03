@@ -1,4 +1,4 @@
-name: Build latest HushGram v0.0.23 Arabic MPP
+name: Build latest HushGram main v0.0.23 Arabic MPP
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   packages: read
 
 concurrency:
-  group: hushgram-v0022-arabic-${{ github.ref }}
+  group: hushgram-latest-main-arabic-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -21,11 +21,11 @@ jobs:
       GITHUB_ACTOR: ${{ github.actor }}
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - name: Check out the latest official HushGram source (v0.0.23)
+      - name: Check out the latest verified upstream HushGram main snapshot
         uses: actions/checkout@v4
         with:
           repository: SysAdminDoc/HushGram
-          ref: 462d9035c92e1800915d50aa975835d2398c3070
+          ref: 0cdbf00a2485eee4131bcf83beb0a916c41f8965
       - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
@@ -39,7 +39,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
       - name: Generate Arabic translations from the latest source table
         run: python scripts/gen-l10n.py
-      - name: Verify latest release and Instagram compatibility
+      - name: Verify latest source and Instagram compatibility
         shell: pwsh
         run: |
           @'
@@ -57,7 +57,8 @@ jobs:
                           codes.add(target.get("versionCodes", {}).get("ARM64_V8A"))
           assert versions == {"457.0.0.55.73"}, versions
           assert codes == {386314341}, codes
-          print("Verified HushGram v0.0.23 / Instagram 457.0.0.55.73 (386314341)")
+          assert len(catalog.get("patches", [])) >= 215
+          print(f"Verified HushGram {catalog['version']} / {len(catalog['patches'])} patches / Instagram 457.0.0.55.73 (386314341)")
           '@ | python -
       - name: Build the Morphe MPP bundle
         run: .\\gradlew.bat --no-daemon :patches:buildAndroid
@@ -85,7 +86,7 @@ jobs:
       - name: Upload verified Arabic MPP
         uses: actions/upload-artifact@v4
         with:
-          name: HushGram-v0.0.23-Arabic-verified-${{ github.sha }}
+          name: HushGram-v0.0.23-Arabic-latest-main-${{ github.sha }}
           path: |
             patches/build/release/*.mpp
             patches/build/release/SHA256SUMS.txt
